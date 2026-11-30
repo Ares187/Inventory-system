@@ -14,6 +14,7 @@ type Product = {
   width: string;
   color: string;
   upc: string | null;
+  internal_sku: string | null;
   shoe_model_id: number | null;
   retail_price: number;
 };
@@ -85,8 +86,7 @@ export default function ProductVariants() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [upc, setUpc] = useState("");
-  const [modelId, setModelId] = useState("");
+  const [draft, setDraft] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -161,22 +161,25 @@ export default function ProductVariants() {
 
   function beginEdit(product: Product) {
     setEditingId(product.id);
-    setUpc(product.upc ?? "");
-    setModelId(String(product.shoe_model_id ?? ""));
+    setDraft({ ...product });
     setMessage("");
     setIsError(false);
   }
 
-  function matchingModels(product: Product) {
-    const normalize = (value: string | null) =>
-      (value ?? "").trim().toLowerCase();
-
-    return models.filter(
-      (model) =>
-        model.active &&
-        normalize(model.brand) === normalize(product.brand) &&
-        normalize(model.model) === normalize(product.model) &&
-        normalize(model.version) === normalize(product.version)
+  function field(key: "size" | "color" | "upc" | "internal_sku" | "retail_price" | "gender" | "width",
+    label: string, options?: string[]) {
+    if (!draft) return null;
+    const value = String(draft[key] ?? "");
+    function update(next: string) {
+      setDraft(current => current && ({ ...current, [key]: next }));
+    }
+    return options ? (
+      <select aria-label={label} value={value} onChange={e => update(e.target.value)} style={inputStyle}>
+        {Array.from(new Set([...options, value])).map(option => <option key={option}>{option}</option>)}
+      </select>
+    ) : (
+      <input aria-label={label} value={value} onChange={e => update(e.target.value)}
+        style={{ ...inputStyle, width: key === "color" ? "180px" : "130px" }} />
     );
   }
 
@@ -188,18 +191,8 @@ export default function ProductVariants() {
     setIsError(false);
 
     try {
-      const changes: {
-        productId: number;
-        upc: string;
-        shoeModelId?: number;
-      } = {
-        productId: product.id,
-        upc,
-      };
-
-      if (!product.shoe_model_id && modelId) {
-        changes.shoeModelId = Number(modelId);
-      }
+      if (!draft) return;
+      const changes = { productId: product.id, original: product, details: draft };
 
       const response = await fetch("/api/product-variants", {
         method: "PATCH",
@@ -431,7 +424,7 @@ export default function ProductVariants() {
             <tbody>
               {filtered.map((product) => {
                 const editing = editingId === product.id;
-                const matches = matchingModels(product);
+                const matches = models.filter(model => model.active || model.id === product.shoe_model_id);
 
                 return (
                   <tr
@@ -457,28 +450,21 @@ export default function ProductVariants() {
                           marginTop: "4px",
                         }}
                       >
-                        {product.gender} · Variant #{product.id}
+                        {editing ? field("gender", "Gender", ["Men", "Women", "Unisex"]) : product.gender} · Variant #{product.id}
                       </div>
+                      {editing && <div>
+                        <label>Price {field("retail_price", "Retail price")}</label>
+                        <label>SKU {field("internal_sku", "Internal SKU")}</label>
+                      </div>}
                     </td>
 
-                    <td style={cellStyle}>{product.size}</td>
-                    <td style={cellStyle}>{product.width}</td>
-                    <td style={cellStyle}>{product.color}</td>
+                    <td style={cellStyle}>{editing ? field("size", "Size") : product.size}</td>
+                    <td style={cellStyle}>{editing ? field("width", "Width", ["Narrow", "Regular", "Wide", "Extra Wide"]) : product.width}</td>
+                    <td style={cellStyle}>{editing ? field("color", "Color") : product.color}</td>
 
                     <td style={cellStyle}>
                       {editing ? (
-                        <input
-                          aria-label={`UPC for variant ${product.id}`}
-                          value={upc}
-                          onChange={(event) =>
-                            setUpc(event.target.value)
-                          }
-                          placeholder="8–14 digits"
-                          style={{
-                            ...inputStyle,
-                            width: "155px",
-                          }}
-                        />
+                        field("upc", "UPC")
                       ) : product.upc ? (
                         <span
                           style={{
@@ -495,21 +481,19 @@ export default function ProductVariants() {
                     </td>
 
                     <td style={cellStyle}>
-                      {product.shoe_model_id ? (
-                        <Status good={true}>Linked</Status>
-                      ) : editing ? (
+                      {editing && draft ? (
                         <select
                           aria-label={`Catalog model for variant ${product.id}`}
-                          value={modelId}
+                          value={draft.shoe_model_id ?? ""}
                           onChange={(event) =>
-                            setModelId(event.target.value)
+                            setDraft({ ...draft, shoe_model_id: Number(event.target.value) || null })
                           }
                           style={{
                             ...inputStyle,
                             maxWidth: "200px",
                           }}
                         >
-                          <option value="">Not linked</option>
+                          {!product.shoe_model_id && <option value="">Not linked</option>}
                           {matches.map((model) => (
                             <option
                               key={model.id}
@@ -521,7 +505,7 @@ export default function ProductVariants() {
                           ))}
                         </select>
                       ) : (
-                        <Status good={false}>Not linked</Status>
+                        <Status good={!!product.shoe_model_id}>{product.shoe_model_id ? "Linked" : "Not linked"}</Status>
                       )}
                     </td>
 

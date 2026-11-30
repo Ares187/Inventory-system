@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     supabase
       .from("products")
       .select(
-        "id,gender,brand,model,version,size,width,color,upc,shoe_model_id,retail_price"
+        "id,gender,brand,model,version,size,width,color,upc,internal_sku,shoe_model_id,retail_price"
       )
       .eq("active", !archived)
       .order("brand")
@@ -87,6 +87,19 @@ export async function PATCH(request: NextRequest) {
         { error: "Invalid product ID" },
         { status: 400 }
       );
+    }
+
+    if (body.details) {
+      const { error } = await getSupabaseAdmin().rpc("edit_variant_details", {
+        p_id: productId, p_original: body.original, p_details: body.details,
+      });
+      if (error) {
+        const conflict = error.code === "23505" || error.code === "40001";
+        return NextResponse.json({ error: error.code === "23505"
+          ? "That variant, UPC, or SKU already exists." : error.message },
+          { status: conflict ? 409 : 400 });
+      }
+      return NextResponse.json({ success: true });
     }
 
     const changeUpc = Object.prototype.hasOwnProperty.call(
