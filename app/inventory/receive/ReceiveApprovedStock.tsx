@@ -173,7 +173,9 @@ export default function ReceiveApprovedStock() {
 
       const scannedSize = shoe.size == null ? "" : String(shoe.size).trim();
       const sizeWithWidth = /^(\d+(?:\.\d+)?)\s*(2A|AA|B|D|2E|EE|4E|EEEE)$/i.exec(scannedSize);
-      const width = normalizeScannedWidth(shoe.width, gender) ||
+      const width = String(shoe.brand ?? "").trim().toLowerCase() === "mizuno"
+        ? "Regular"
+        : normalizeScannedWidth(shoe.width, gender) ||
         normalizeScannedWidth(sizeWithWidth?.[2], gender) ||
         (!shoe.width && !sizeWithWidth?.[2] ? "Regular" : "");
 

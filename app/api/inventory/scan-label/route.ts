@@ -1,7 +1,7 @@
 
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
-import { inspectShoeLabel, readPrintedGtin } from "../../../../lib/shoe-label-image";
+import { inspectShoeLabel, readPrintedGtin, readLabelColor } from "../../../../lib/shoe-label-image";
 import { getLoggedInEmployee } from "../../../../lib/employee-session";
 import { getSupabaseAdmin } from "../../../../lib/supabase-admin";
 
@@ -126,12 +126,12 @@ export async function POST(request: Request) {
           content: `Read running shoe box labels.
 
 Return a JSON object containing:
-brand, model, modelLine, version, gender, size, width, color, upc.
+brand, model, modelLine, version, gender, size, width, color, styleColorLine, upc.
 Copy modelLine verbatim from the main shoe name printed on the box, which may be outside the size sticker. Read the whole name including family qualifiers and any generation. Then extract model and version separately. Look for the brand logo on the main box. Leave version null when no generation is printed. A family number such as GT-2000 or 860 is part of the model name.
 
 Read these fields independently from the main label and its box. If a second image is supplied, it is a closer view of the same photo. Use it to read small print while keeping the full photo for context:
 - UPC: Read the printed digits next to the main retail barcode, including any outer digits and leading zeros. Digits may be vertical or separated by spaces. Return them as a string. Exclude supplemental barcodes, QR codes, and style codes. If the retail barcode digits are unreadable, return null.
-- Color: Copy the printed color name verbatim, including components separated by slashes. It may be in small type below the style number. If only a clearly marked colorway code is printed, return that code (for example SCCG in HOKA style/color "1176572 / SCCG"). Do not infer color from the shoe illustration.
+- Color: For Hoka (including Hoka One One), transcribe the complete style / color code line directly below the model into styleColorLine. For Mizuno, transcribe the bottom style.color code into styleColorLine. Preserve the delimiter, letters, digits and leading zeros exactly. If that line is unreadable return null. For other brands use null for styleColorLine and copy the printed color description or explicitly marked colorway code into color. Never infer color from the illustration.
 - Brand, model, version: Keep model qualifiers such as Trail, Elite, and GTX. "M CLIFTON 11" is Hoka, Clifton, 11. "Fresh Foam X 860v15" is New Balance, 860, 15. Do not substitute a style code for the model.
 - Gender and size: Return Men, Women, or Unisex and the primary US size. A secondary size conversion does not mean Unisex.
 - Width: If no width is printed, return null. Return the explicit word when present, otherwise the printed code (such as D or 2E). For "MEDIUM / B", return "Medium". For a combined size like 7.5D, return size 7.5 and width D. W next to a women's icon indicates Women.
@@ -171,6 +171,7 @@ Return JSON only.`,
     }
 
     const result = JSON.parse(content);
+    result.color = readLabelColor(result.brand, result.styleColorLine, result.color);
     // Prefer the barcode read directly from its bars.
     const upc = label?.upc ?? readPrintedGtin(result.upc);
     const saved = !label && upc ? await findSavedShoe(upc) : null;

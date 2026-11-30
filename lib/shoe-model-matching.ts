@@ -39,6 +39,9 @@ function parseModel(
   let label = labelWithoutGender.replace(brandPrefix, (prefix, name: string) =>
     normalizeBrand(name) === brand ? "" : prefix
   ).replace(genderPrefix, "");
+  if (brand === "asics") {
+    label = label.replace(/^gel[\s\p{Pd}]*/iu, "");
+  }
   if (brand === "newbalance") {
     label = label.replace(/^(?:new[\s-]+balance[\s-]+)?fresh[\s-]+foam(?:[\s-]+x\b)?[\s-]+/i, "");
   }
