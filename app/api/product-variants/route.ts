@@ -11,7 +11,7 @@ function isManager(role: string) {
   );
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const employee = await getLoggedInEmployee();
 
   if (!employee) {
@@ -30,13 +30,14 @@ export async function GET() {
 
   const supabase = getSupabaseAdmin();
 
+  const archived = request.nextUrl.searchParams.get("archived") === "1";
   const [productsResult, modelsResult] = await Promise.all([
     supabase
       .from("products")
       .select(
         "id,gender,brand,model,version,size,width,color,upc,shoe_model_id,retail_price"
       )
-      .eq("active", true)
+      .eq("active", !archived)
       .order("brand")
       .order("model")
       .order("size"),
@@ -225,10 +226,13 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Invalid variant ID" }, { status: 400 });
   }
 
-  const { data, error } = await getSupabaseAdmin().rpc("archive_empty_product_variant", {
+  const { data, error } = await getSupabaseAdmin().rpc("delete_empty_product_variant", {
     p_product_id: id,
   });
   if (error) {
+    if (error.code === "23503") {
+      return NextResponse.json({ error: "Another record still references this variant. Its history must be preserved before deletion." }, { status: 409 });
+    }
     console.error("Variant deletion failed:", error.message);
     return NextResponse.json({ error: "Unable to delete variant" }, { status: 500 });
   }

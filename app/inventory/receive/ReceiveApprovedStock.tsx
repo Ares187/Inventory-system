@@ -159,7 +159,7 @@ export default function ReceiveApprovedStock() {
 
       const savedModel = models.find((model) => model.id === shoe.approvedModelId);
       const matched = savedModel ?? (
-        typeof shoe.brand === "string" && typeof shoe.model === "string"
+        typeof shoe.brand === "string" && (typeof shoe.model === "string" || typeof shoe.modelLine === "string")
           ? matchApprovedModel(shoe, models)
           : null
       );
@@ -174,7 +174,8 @@ export default function ReceiveApprovedStock() {
       const scannedSize = shoe.size == null ? "" : String(shoe.size).trim();
       const sizeWithWidth = /^(\d+(?:\.\d+)?)\s*(2A|AA|B|D|2E|EE|4E|EEEE)$/i.exec(scannedSize);
       const width = normalizeScannedWidth(shoe.width, gender) ||
-        normalizeScannedWidth(sizeWithWidth?.[2], gender);
+        normalizeScannedWidth(sizeWithWidth?.[2], gender) ||
+        (!shoe.width && !sizeWithWidth?.[2] ? "Regular" : "");
 
       // Printed barcode digits may be returned in groups.
       const printedUpc = typeof shoe.upc === "string"

@@ -92,9 +92,12 @@ export default function ProductVariants() {
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  async function load() {
+  const archived = filter === "archived";
+
+  async function load(signal?: AbortSignal) {
     try {
-      const response = await fetch("/api/product-variants", {
+      const response = await fetch(archived ? "/api/product-variants?archived=1" : "/api/product-variants", {
+        signal,
         cache: "no-store",
       });
 
@@ -104,27 +107,34 @@ export default function ProductVariants() {
         throw new Error(data.error || "Unable to load variants");
       }
 
+      if (signal?.aborted) return;
       setProducts(data.products);
       setModels(data.models);
     } catch (error) {
       throw error;
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    load().catch((error) => {
+    const controller = new AbortController();
+    setProducts([]);
+    setEditingId(null);
+    setLoading(true);
+    load(controller.signal).catch((error) => {
+      if (controller.signal.aborted) return;
       setIsError(true);
       setMessage(
         error instanceof Error ? error.message : "Loading failed"
       );
     });
-  }, []);
+    return () => controller.abort();
+  }, [archived]);
 
   async function deleteVariant(product: Product) {
     if (saving || !window.confirm(
-      `Delete ${product.brand} ${product.model}, size ${product.size}, ${product.width}, ${product.color}?`
+      `Permanently delete ${product.brand} ${product.model}, size ${product.size}, ${product.width}, ${product.color}?`
     )) return;
 
     setSaving(true);
@@ -353,7 +363,8 @@ export default function ProductVariants() {
               style={inputStyle}
             >
               <option value="all">All Variants</option>
-              <option value="missing-upc">Missing UPC</option>
+              <option value="archived">Previously deleted</option>
+                <option value="missing-upc">Missing UPC</option>
               <option value="unlinked">Not Linked to Catalog</option>
             </select>
           </div>
@@ -549,7 +560,7 @@ export default function ProductVariants() {
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                           <button
                             type="button"
-                            disabled={saving || editingId !== null}
+                            disabled={archived || saving || editingId !== null}
                             onClick={() => beginEdit(product)}
                             style={buttonStyle}
                           >

@@ -110,6 +110,12 @@ export async function POST(request: Request) {
       apiKey: process.env.OPENAI_API_KEY,
     });
 
+    const catalog = await getSupabaseAdmin().from("shoe_models")
+      .select("brand,model,version").eq("active", true);
+    const names = (catalog.data ?? []).map(({ brand, model, version }) =>
+      [brand, model, version].filter(Boolean).join(" ")
+    );
+
     const response = await openai.chat.completions.create({
       model: "gpt-4o-mini",
       temperature: 0,
@@ -120,14 +126,15 @@ export async function POST(request: Request) {
           content: `Read running shoe box labels.
 
 Return a JSON object containing:
-brand, model, version, gender, size, width, color, upc.
+brand, model, modelLine, version, gender, size, width, color, upc.
+Copy modelLine verbatim from the main shoe name printed on the box, which may be outside the size sticker. Read the whole name including family qualifiers and any generation. Then extract model and version separately. Look for the brand logo on the main box. Leave version null when no generation is printed. A family number such as GT-2000 or 860 is part of the model name.
 
 Read these fields independently from the main label and its box. If a second image is supplied, it is a closer view of the same photo. Use it to read small print while keeping the full photo for context:
 - UPC: Read the printed digits next to the main retail barcode, including any outer digits and leading zeros. Digits may be vertical or separated by spaces. Return them as a string. Exclude supplemental barcodes, QR codes, and style codes. If the retail barcode digits are unreadable, return null.
 - Color: Copy the printed color name verbatim, including components separated by slashes. It may be in small type below the style number. If only a clearly marked colorway code is printed, return that code (for example SCCG in HOKA style/color "1176572 / SCCG"). Do not infer color from the shoe illustration.
 - Brand, model, version: Keep model qualifiers such as Trail, Elite, and GTX. "M CLIFTON 11" is Hoka, Clifton, 11. "Fresh Foam X 860v15" is New Balance, 860, 15. Do not substitute a style code for the model.
 - Gender and size: Return Men, Women, or Unisex and the primary US size. A secondary size conversion does not mean Unisex.
-- Width: Return the explicit word when present, otherwise the printed code (such as D or 2E). For "MEDIUM / B", return "Medium". For a combined size like 7.5D, return size 7.5 and width D. W next to a women's icon indicates Women.
+- Width: If no width is printed, return null. Return the explicit word when present, otherwise the printed code (such as D or 2E). For "MEDIUM / B", return "Medium". For a combined size like 7.5D, return size 7.5 and width D. W next to a women's icon indicates Women.
 Ignore adjacent labels. Return null only for the individual field that is missing or unreadable.
 Return JSON only.`,
         },
@@ -136,7 +143,7 @@ Return JSON only.`,
           content: [
             {
               type: "text",
-              text: "Extract the shoe information from this box label.",
+              text: "Read the printed model line first. The following approved names are spelling references. Keep any printed qualifiers and generation. If the label differs, transcribe what is on the box. Approved names: " + JSON.stringify(names),
             },
             {
               type: "image_url",
