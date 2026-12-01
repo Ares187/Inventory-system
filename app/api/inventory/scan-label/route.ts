@@ -126,12 +126,14 @@ export async function POST(request: Request) {
           content: `Read running shoe box labels.
 
 Return a JSON object containing:
-brand, model, modelLine, version, gender, size, width, color, styleColorLine, upc.
+brand, model, modelLine, version, gender, size, width, color, styleColorLine, printedColorCode, upc.
 Copy modelLine verbatim from the main shoe name printed on the box, which may be outside the size sticker. Read the whole name including family qualifiers and any generation. Then extract model and version separately. Look for the brand logo on the main box. Leave version null when no generation is printed. A family number such as GT-2000 or 860 is part of the model name.
 
 Read these fields independently from the main label and its box. If a second image is supplied, it is a closer view of the same photo. Use it to read small print while keeping the full photo for context:
 - UPC: Read the printed digits next to the main retail barcode, including any outer digits and leading zeros. Digits may be vertical or separated by spaces. Return them as a string. Exclude supplemental barcodes, QR codes, and style codes. If the retail barcode digits are unreadable, return null.
-- Color: For Hoka (including Hoka One One), transcribe the complete style / color code line directly below the model into styleColorLine. For Mizuno, transcribe the bottom style.color code into styleColorLine. Preserve the delimiter, letters, digits and leading zeros exactly. If that line is unreadable return null. For other brands use null for styleColorLine and copy the printed color description or explicitly marked colorway code into color. Never infer color from the illustration.
+- Hoka color: Look below the model for the style / color line. Copy exactly the 3, 4, or 5 letters after the slash into printedColorCode. Examples: 1176510 / CMCGR gives CMCGR, 1176572 / SCCG gives SCCG, and 1176510 / ABC gives ABC.
+- Mizuno color: Look under the US size at the bottom left. Copy exactly four letters or digits after the dot in the bottom style code into printedColorCode. Examples: 411533.9Y9Z gives 9Y9Z and 411560.001B gives 001B. Preserve leading zeros. The code at the top is a different field.
+- For Hoka and Mizuno, also transcribe the full line into styleColorLine when readable. Return printedColorCode if the suffix is legible even when the style number is unclear. For other brands, return null for both fields and copy the printed color description or explicitly marked colorway code into color. Never infer color from the illustration.
 - Brand, model, version: Keep model qualifiers such as Trail, Elite, and GTX. "M CLIFTON 11" is Hoka, Clifton, 11. "Fresh Foam X 860v15" is New Balance, 860, 15. Do not substitute a style code for the model.
 - Gender and size: Return Men, Women, or Unisex and the primary US size. A secondary size conversion does not mean Unisex.
 - Width: If no width is printed, return null. Return the explicit word when present, otherwise the printed code (such as D or 2E). For "MEDIUM / B", return "Medium". For a combined size like 7.5D, return size 7.5 and width D. W next to a women's icon indicates Women.
@@ -171,7 +173,9 @@ Return JSON only.`,
     }
 
     const result = JSON.parse(content);
-    result.color = readLabelColor(result.brand, result.styleColorLine, result.color);
+    result.color = readLabelColor(
+      result.brand, result.styleColorLine, result.color, result.printedColorCode
+    );
     // Prefer the barcode read directly from its bars.
     const upc = label?.upc ?? readPrintedGtin(result.upc);
     const saved = !label && upc ? await findSavedShoe(upc) : null;

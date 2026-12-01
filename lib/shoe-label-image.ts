@@ -73,14 +73,22 @@ export async function inspectShoeLabel(bytes: Buffer) {
   return null;
 }
 
-export function readLabelColor(brand: unknown, styleColorLine: unknown, color: unknown) {
+export function readLabelColor(
+  brand: unknown,
+  styleColorLine: unknown,
+  color: unknown,
+  printedColorCode?: unknown
+) {
   const name = String(brand ?? "").toLowerCase().replace(/[^a-z]/g, "");
   const line = typeof styleColorLine === "string" ? styleColorLine.trim() : "";
+  const code = typeof printedColorCode === "string" ? printedColorCode.trim() : "";
   if (name === "hoka" || name === "hokaoneone") {
-    return line.match(/\/\s*([a-z]{3,5})$/i)?.[1].toUpperCase() ?? null;
+    const match = line.match(/[/／]\s*([a-z]{3,5})\b/i)?.[1];
+    return (match ?? (/^[a-z]{3,5}$/i.test(code) ? code : null))?.toUpperCase() ?? null;
   }
   if (name === "mizuno") {
-    return line.match(/\.\s*([a-z0-9]{4})$/i)?.[1].toUpperCase() ?? null;
+    const match = line.match(/(?:^|\s)\d+\s*[.．]\s*([a-z0-9]{4})\b/i)?.[1];
+    return (match ?? (/^[a-z0-9]{4}$/i.test(code) ? code : null))?.toUpperCase() ?? null;
   }
   return color;
 }

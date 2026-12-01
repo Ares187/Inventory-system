@@ -19,6 +19,8 @@ type PendingSale = {
 
 export default function PendingColorsPage() {
   const [sales, setSales] = useState<PendingSale[]>([]);
+  const [storeFilter, setStoreFilter] = useState("");
+  const [stores, setStores] = useState<{ id: number; name: string }[]>([]);
   const [selected, setSelected] = useState<
     Record<number, number>
   >({});
@@ -58,7 +60,14 @@ export default function PendingColorsPage() {
       }
     }
 
-    load();
+    void load();
+    void fetch("/api/stores", { cache: "no-store" })
+      .then(async (response) => {
+        if (response.ok) setStores((await response.json()).stores);
+      })
+      .catch(() => {
+        // Store names from pending sales remain available.
+      });
   }, []);
 
   async function confirmColor(saleId: number) {
@@ -123,6 +132,15 @@ export default function PendingColorsPage() {
     }
   }
 
+  const storeNames = new Map(stores.map(({ id, name }) => [String(id), name]));
+  for (const sale of sales) {
+    storeNames.set(String(sale.store_id), sale.store_name);
+  }
+  const storeOptions = [...storeNames].sort((a, b) => a[1].localeCompare(b[1]));
+  const visibleSales = storeFilter
+    ? sales.filter((sale) => String(sale.store_id) === storeFilter)
+    : sales;
+
   return (
     <main className="pending-colors"
       style={{
@@ -138,6 +156,19 @@ export default function PendingColorsPage() {
         Test sales are protected from inventory deductions.
       </p>
 
+      <label>
+        <strong>Store</strong>{" "}
+        <select
+          value={storeFilter}
+          onChange={(event) => setStoreFilter(event.target.value)}
+        >
+          <option value="">All stores</option>
+          {storeOptions.map(([id, name]) => (
+            <option key={id} value={id}>{name}</option>
+          ))}
+        </select>
+      </label>
+
       {syncWarning && <p role="status">{syncWarning}</p>}
 
       {loading && (
@@ -150,7 +181,7 @@ export default function PendingColorsPage() {
         </p>
       )}
 
-      {!loading && !error && sales.length === 0 && (
+      {!loading && !error && visibleSales.length === 0 && (
         <div
           style={{
             background: "white",
@@ -159,11 +190,13 @@ export default function PendingColorsPage() {
             border: "1px solid #e2e8f0",
           }}
         >
-          No sales awaiting color confirmation.
+          {storeFilter
+            ? "No sales awaiting color confirmation at this store."
+            : "No sales awaiting color confirmation."}
         </div>
       )}
 
-      {sales.map((sale) => {
+      {visibleSales.map((sale) => {
         const isConfirming = confirming === sale.id;
 
         return (
