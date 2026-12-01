@@ -62,6 +62,11 @@ export default function LoginPage() {
 
       if (data.valid === true) {
         setPin("");
+        try {
+          localStorage.setItem("feldryva:last-employee-activity", String(Date.now()));
+        } catch {
+          // Sign-in works even when browser storage is unavailable.
+        }
         window.location.assign("/inventory");
       } else {
         setMessage("Incorrect employee or PIN.");

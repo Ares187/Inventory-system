@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import "./theme.css";
 import Navigation from "./Navigation";
+import IdleSignOut from "./IdleSignOut";
 import { getLoggedInEmployee } from "../lib/employee-session";
 
 export default async function Layout({
@@ -21,6 +22,7 @@ export default async function Layout({
           color: "var(--ink-blue)",
         }}
       >
+        {employee && <IdleSignOut />}
         {employee && <Navigation role={employee.role} />}
         {children}
         <footer
