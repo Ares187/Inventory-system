@@ -27,6 +27,14 @@ type InventoryRecord = {
   quantity: number;
 };
 
+type IncomingTransfer = {
+  id: string;
+  from_store_id: number;
+  product_id: number;
+  quantity: number;
+  checked_out_at: string;
+};
+
 export default function StockManagement() {
   const [mode, setMode] = useState<"receive" | "transfer">(
     "receive"
@@ -35,6 +43,11 @@ export default function StockManagement() {
   const [stores, setStores] = useState<Store[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
+
+  const [destinationStore, setDestinationStore] = useState("");
+  const [incoming, setIncoming] = useState<IncomingTransfer[]>([]);
+  const [incomingStatus, setIncomingStatus] = useState("");
+  const [checkingIn, setCheckingIn] = useState<string | null>(null);
 
   const [sourceStore, setSourceStore] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("");
@@ -64,6 +77,9 @@ export default function StockManagement() {
         setProducts(data.products ?? []);
         setInventory(data.inventory ?? []);
 
+        setDestinationStore((previous) =>
+          previous || String(data.stores?.[0]?.id ?? "")
+        );
         setSourceStore((previous) =>
           previous || String(data.stores?.[0]?.id ?? "")
         );
@@ -84,6 +100,58 @@ export default function StockManagement() {
       cancelled = true;
     };
   }, [refreshKey]);
+
+  useEffect(() => {
+    if (mode !== "transfer" || !destinationStore) return;
+
+    const controller = new AbortController();
+    setIncoming([]);
+    setIncomingStatus("Loading incoming transfers…");
+
+    async function loadIncoming() {
+      try {
+        const response = await fetch(
+          `/api/inventory/transfer?store=${destinationStore}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        if (!response.ok) throw new Error("Unable to load incoming transfers.");
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setIncoming(data.transfers);
+          setIncomingStatus("");
+        }
+      } catch {
+        if (!controller.signal.aborted) setIncomingStatus("Unable to load incoming transfers.");
+      }
+    }
+
+    void loadIncoming();
+    return () => controller.abort();
+  }, [destinationStore, mode, refreshKey]);
+
+  async function checkIn(transfer: IncomingTransfer) {
+    if (checkingIn || !window.confirm(`Check in ${transfer.quantity} pair(s)?`)) return;
+    setCheckingIn(transfer.id);
+    try {
+      const response = await fetch("/api/inventory/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "check-in",
+          transferId: transfer.id,
+          storeId: Number(destinationStore),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Check-in failed.");
+      setIncoming((previous) => previous.filter((item) => item.id !== transfer.id));
+      setRefreshKey((previous) => previous + 1);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Check-in failed.");
+    } finally {
+      setCheckingIn(null);
+    }
+  }
 
   const selected = products.find(
     (product) => String(product.id) === selectedProduct
@@ -177,6 +245,7 @@ export default function StockManagement() {
             <p>{error}</p>
           ) : (
             <>
+              <h2>Check out stock</h2>
               <label>
                 Transfer From
                 <select
@@ -275,6 +344,62 @@ export default function StockManagement() {
                   />
                 </>
               )}
+
+              <section>
+                <h2>Check in incoming stock</h2>
+                <label>
+                  Receiving store
+                  <select
+                    value={destinationStore}
+                    disabled={checkingIn !== null}
+                    onChange={(event) => {
+                      setIncoming([]);
+                      setDestinationStore(event.target.value);
+                    }}
+                    style={inputStyle}
+                  >
+                    {stores.map((store) => (
+                      <option key={store.id} value={store.id}>{store.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" onClick={() => setRefreshKey((key) => key + 1)}>
+                  Refresh incoming
+                </button>
+                {incomingStatus ? (
+                  <p role="status">{incomingStatus}</p>
+                ) : incoming.length === 0 ? (
+                  <p>No incoming transfers.</p>
+                ) : (
+                  <ul>
+                    {incoming.map((transfer) => {
+                      const product = products.find((item) => item.id === transfer.product_id);
+                      const sender = stores.find((store) => store.id === transfer.from_store_id);
+                      const label = product
+                        ? [product.gender, product.brand, product.model, product.version,
+                            `Size ${product.size}`, product.width, product.color].filter(Boolean).join(" ")
+                        : `Variant #${transfer.product_id}`;
+
+                      return (
+                        <li key={transfer.id} style={{ marginBlock: 12 }}>
+                          <strong>{label}</strong>
+                          <div>
+                            {transfer.quantity} pair(s) from {sender?.name ?? `store #${transfer.from_store_id}`}
+                            {" · "}{new Date(transfer.checked_out_at).toLocaleString()}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={checkingIn !== null}
+                            onClick={() => void checkIn(transfer)}
+                          >
+                            {checkingIn === transfer.id ? "Checking in…" : "Check in"}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
             </>
           )}
         </div>

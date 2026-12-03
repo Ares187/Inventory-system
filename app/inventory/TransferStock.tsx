@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Store = {
   id: number;
@@ -30,6 +30,7 @@ export default function TransferStock({
   const [destinationId, setDestinationId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(false);
+  const pendingRequest = useRef<{ key: string; id: string } | null>(null);
 
   const destinations = stores.filter(
     (store) => store.id !== storeId
@@ -39,7 +40,7 @@ export default function TransferStock({
     const toStoreId = Number(destinationId);
 
     if (
-      !destinationId ||
+      loading || !destinationId ||
       !Number.isSafeInteger(quantity) ||
       quantity <= 0 ||
       quantity > availableQuantity
@@ -50,7 +51,7 @@ export default function TransferStock({
 
     if (
       !window.confirm(
-        `Transfer ${quantity} pair(s) of ${productName} ` +
+        `Check out ${quantity} pair(s) of ${productName} ` +
         `from ${storeName} to ${
           destinations.find((s) => s.id === toStoreId)?.name
         }?`
@@ -59,6 +60,10 @@ export default function TransferStock({
       return;
     }
 
+    const key = [storeId, toStoreId, productId, quantity].join(":");
+    if (pendingRequest.current?.key !== key) {
+      pendingRequest.current = { key, id: crypto.randomUUID() };
+    }
     setLoading(true);
 
     try {
@@ -70,6 +75,8 @@ export default function TransferStock({
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
+            action: "check-out",
+            transferId: pendingRequest.current.id,
             fromStoreId: storeId,
             toStoreId,
             productId,
@@ -84,6 +91,7 @@ export default function TransferStock({
         throw new Error(result.error || "Transfer failed");
       }
 
+      pendingRequest.current = null;
       setDestinationId("");
       setQuantity(1);
       onTransferred();
@@ -136,7 +144,7 @@ export default function TransferStock({
           quantity > availableQuantity
         }
       >
-        {loading ? "..." : "Transfer"}
+        {loading ? "Checking out…" : "Check out"}
       </button>
     </div>
   );

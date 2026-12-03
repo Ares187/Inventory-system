@@ -22,7 +22,7 @@ export default function PendingColorsPage() {
   const [storeFilter, setStoreFilter] = useState("");
   const [stores, setStores] = useState<{ id: number; name: string }[]>([]);
   const [selected, setSelected] = useState<
-    Record<number, number>
+    Record<number, string>
   >({});
 
   const [loading, setLoading] = useState(true);
@@ -71,9 +71,11 @@ export default function PendingColorsPage() {
   }, []);
 
   async function confirmColor(saleId: number) {
-    const productId = selected[saleId];
+    const choice = selected[saleId];
+    const specialOrder = choice === "special-order";
+    const productId = Number(choice);
 
-    if (!productId || confirming !== null) {
+    if (!choice || confirming !== null) {
       return;
     }
 
@@ -94,7 +96,7 @@ export default function PendingColorsPage() {
           },
           body: JSON.stringify({
             saleItemId: saleId,
-            productId,
+            ...(specialOrder ? { specialOrder: true } : { productId }),
           }),
         }
       );
@@ -108,7 +110,7 @@ export default function PendingColorsPage() {
       }
 
       setSales((previous) => previous.filter((sale) => sale.id !== saleId).map((sale) =>
-        sale.store_id === result.storeId
+        !specialOrder && sale.store_id === result.storeId
           ? {
               ...sale,
               products: sale.products.map((product) =>
@@ -260,9 +262,7 @@ export default function PendingColorsPage() {
                   onChange={(event) =>
                     setSelected((previous) => ({
                       ...previous,
-                      [sale.id]: Number(
-                        event.target.value
-                      ),
+                      [sale.id]: event.target.value,
                     }))
                   }
                   style={{
@@ -279,6 +279,8 @@ export default function PendingColorsPage() {
                   <option value="">
                     Select color
                   </option>
+
+                  <option value="special-order">Special Order</option>
 
                   {sale.products.map((product) => (
                     <option
