@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { employeeLoginPath } from "../lib/employee-login-path";
 
 const activityKey = "feldryva:last-employee-activity";
 const idleLimit = 2 * 60 * 60 * 1000;
@@ -11,6 +12,7 @@ export default function IdleSignOut() {
     let timer: number;
     let signingOut = false;
     let disposed = false;
+    let checkingSession = false;
 
     function readActivity() {
       try {
@@ -29,6 +31,10 @@ export default function IdleSignOut() {
       }
     }
 
+    function goToLogin() {
+      window.location.replace(employeeLoginPath(window.location.pathname));
+    }
+
     async function signOut() {
       signingOut = true;
       try {
@@ -37,7 +43,7 @@ export default function IdleSignOut() {
           signal: AbortSignal.timeout(10_000),
         });
         if (!response.ok) throw new Error("Sign-out failed");
-        if (!disposed) window.location.replace("/login");
+        if (!disposed) goToLogin();
       } catch {
         if (disposed) return;
         signingOut = false;
@@ -53,6 +59,25 @@ export default function IdleSignOut() {
         void signOut();
       } else {
         timer = window.setTimeout(checkIdle, remaining);
+      }
+    }
+
+    async function onResume() {
+      if (document.visibilityState !== "visible") return;
+      checkIdle();
+      if (signingOut || checkingSession) return;
+
+      checkingSession = true;
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (response.status === 401 && !disposed && !signingOut) goToLogin();
+      } catch {
+        // A network failure during wake-up does not mean the session expired.
+      } finally {
+        checkingSession = false;
       }
     }
 
@@ -73,19 +98,19 @@ export default function IdleSignOut() {
     for (const event of events) {
       window.addEventListener(event, onActivity, { passive: true });
     }
-    window.addEventListener("focus", checkIdle);
-    window.addEventListener("pageshow", checkIdle);
+    window.addEventListener("focus", onResume);
+    window.addEventListener("pageshow", onResume);
     window.addEventListener("storage", onStorage);
-    document.addEventListener("visibilitychange", checkIdle);
+    document.addEventListener("visibilitychange", onResume);
 
     return () => {
       disposed = true;
       window.clearTimeout(timer);
       for (const event of events) window.removeEventListener(event, onActivity);
-      window.removeEventListener("focus", checkIdle);
-      window.removeEventListener("pageshow", checkIdle);
+      window.removeEventListener("focus", onResume);
+      window.removeEventListener("pageshow", onResume);
       window.removeEventListener("storage", onStorage);
-      document.removeEventListener("visibilitychange", checkIdle);
+      document.removeEventListener("visibilitychange", onResume);
     };
   }, []);
 

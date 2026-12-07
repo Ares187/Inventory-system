@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { employeeLoginDestination } from "../../lib/employee-login-path";
 import { useEffect, useState } from "react";
 
 type Employee = {
@@ -67,7 +68,8 @@ export default function LoginPage() {
         } catch {
           // Sign-in works even when browser storage is unavailable.
         }
-        window.location.assign("/inventory");
+        const next = new URLSearchParams(window.location.search).get("next");
+        window.location.replace(employeeLoginDestination(next));
       } else {
         setMessage("Incorrect employee or PIN.");
       }

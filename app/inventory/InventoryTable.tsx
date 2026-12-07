@@ -117,6 +117,13 @@ export default function InventoryTable({
       .map((item) => item.product_id)
   );
 
+  const genders = new Map<string, string>();
+  for (const product of products) {
+    const label = product.gender?.trim();
+    if (label) genders.set(label.toLowerCase(), label);
+  }
+  const genderOptions = [...genders].sort(([, a], [, b]) => a.localeCompare(b));
+
   const filteredProducts = products.filter((product) => {
     if (!inStockProductIds.has(product.id)) return false;
 
@@ -150,9 +157,10 @@ export default function InventoryTable({
           ? `${product.model} ${product.version ?? ""}`
           : String(product[field] ?? "");
 
-      return field === "size"
-        ? productValue.toLowerCase() === value
-        : productValue.toLowerCase().includes(value);
+      const normalizedProductValue = productValue.trim().toLowerCase();
+      return field === "gender" || field === "size"
+        ? normalizedProductValue === value
+        : normalizedProductValue.includes(value);
     });
   });
 
@@ -311,19 +319,35 @@ export default function InventoryTable({
                 {field}
               </label>
 
-              <input
-                id={`filter-${field}`}
-                type="text"
-                placeholder={`Filter ${field}...`}
-                value={filters[field]}
-                onChange={(event) =>
-                  setFilters((previous) => ({
-                    ...previous,
-                    [field]: event.target.value,
-                  }))
-                }
-                style={inputStyle}
-              />
+              {field === "gender" ? (
+                <select
+                  id="filter-gender"
+                  value={filters.gender}
+                  onChange={(event) =>
+                    setFilters((previous) => ({ ...previous, gender: event.target.value }))
+                  }
+                  style={inputStyle}
+                >
+                  <option value="">All genders</option>
+                  {genderOptions.map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`filter-${field}`}
+                  type="text"
+                  placeholder={`Filter ${field}...`}
+                  value={filters[field]}
+                  onChange={(event) =>
+                    setFilters((previous) => ({
+                      ...previous,
+                      [field]: event.target.value,
+                    }))
+                  }
+                  style={inputStyle}
+                />
+              )}
             </div>
           ))}
         </div>
