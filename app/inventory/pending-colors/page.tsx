@@ -22,7 +22,7 @@ export default function PendingColorsPage() {
   const [storeFilter, setStoreFilter] = useState("");
   const [stores, setStores] = useState<{ id: number; name: string }[]>([]);
   const [selected, setSelected] = useState<
-    Record<number, string>
+    Record<number, string[]>
   >({});
 
   const [loading, setLoading] = useState(true);
@@ -70,12 +70,15 @@ export default function PendingColorsPage() {
       });
   }, []);
 
-  async function confirmColor(saleId: number) {
-    const choice = selected[saleId];
-    const specialOrder = choice === "special-order";
-    const productId = Number(choice);
+  async function confirmColor(sale: PendingSale, choices: string[]) {
+    const saleId = sale.id;
+    const productIds = choices.map((choice) => choice === "special-order" ? null : Number(choice));
+    const productId = productIds[0];
+    const payload = choices.length > 1
+      ? { pairChoices: productIds }
+      : { specialOrder: productId === null, productId };
 
-    if (!choice || confirming !== null) {
+    if (choices.some((choice) => !choice) || confirming !== null) {
       return;
     }
 
@@ -96,7 +99,7 @@ export default function PendingColorsPage() {
           },
           body: JSON.stringify({
             saleItemId: saleId,
-            ...(specialOrder ? { specialOrder: true } : { productId }),
+            ...payload,
           }),
         }
       );
@@ -109,13 +112,15 @@ export default function PendingColorsPage() {
         );
       }
 
+      const balances: Record<number, number> = result.balances ??
+        (productId === null ? {} : { [productId]: Number(result.remainingQuantity) });
       setSales((previous) => previous.filter((sale) => sale.id !== saleId).map((sale) =>
-        !specialOrder && sale.store_id === result.storeId
+        sale.store_id === result.storeId
           ? {
               ...sale,
               products: sale.products.map((product) =>
-                product.id === productId
-                  ? { ...product, quantity: Number(result.remainingQuantity) }
+                balances[product.id] !== undefined
+                  ? { ...product, quantity: balances[product.id] }
                   : product
               ),
             }
@@ -200,6 +205,17 @@ export default function PendingColorsPage() {
 
       {visibleSales.map((sale) => {
         const isConfirming = confirming === sale.id;
+        const choices = Array.from({ length: sale.quantity }, (_, index) =>
+          selected[sale.id]?.[index] ?? ""
+        );
+        const pickedCounts = new Map<string, number>();
+        for (const choice of choices) {
+          pickedCounts.set(choice, (pickedCounts.get(choice) ?? 0) + 1);
+        }
+        const canConfirm = choices.length > 0 && choices.every(Boolean)
+          && sale.products.every((product) =>
+            (pickedCounts.get(String(product.id)) ?? 0) <= product.quantity
+          );
 
         return (
           <div
@@ -253,16 +269,19 @@ export default function PendingColorsPage() {
               ) : "Unavailable"}
             </p>
 
-              <label>
-                <strong>Color</strong>
+            {choices.map((choice, index) => (
+              <label key={index} style={{ display: "block", marginBottom: 12 }}>
+                <strong>{choices.length > 1 ? `Pair ${index + 1} color` : "Color"}</strong>
 
                 <select
-                  value={selected[sale.id] ?? ""}
+                  value={choice}
                   disabled={confirming !== null}
                   onChange={(event) =>
                     setSelected((previous) => ({
                       ...previous,
-                      [sale.id]: event.target.value,
+                      [sale.id]: choices.map((current, pair) =>
+                        pair === index ? event.target.value : current
+                      ),
                     }))
                   }
                   style={{
@@ -286,22 +305,26 @@ export default function PendingColorsPage() {
                     <option
                       key={product.id}
                       value={product.id}
-                      disabled={product.quantity < sale.quantity}
+                      disabled={
+                        (pickedCounts.get(String(product.id)) ?? 0) -
+                          Number(choice === String(product.id)) >= product.quantity
+                      }
                     >
                       {product.color} — {product.quantity} in stock
                     </option>
                   ))}
                 </select>
               </label>
+            ))}
 
             <button
               type="button"
               disabled={
-                !selected[sale.id] ||
+                !canConfirm ||
                 confirming !== null
               }
               onClick={() =>
-                confirmColor(sale.id)
+                confirmColor(sale, choices)
               }
               style={{
                 marginTop: 16,
@@ -309,13 +332,13 @@ export default function PendingColorsPage() {
                 border: "none",
                 borderRadius: 7,
                 background:
-                  selected[sale.id] &&
+                  canConfirm &&
                   confirming === null
                     ? "var(--action-blue)"
                     : "#94a3b8",
                 color: "white",
                 cursor:
-                  selected[sale.id] &&
+                  canConfirm &&
                   confirming === null
                     ? "pointer"
                     : "not-allowed",
@@ -323,7 +346,7 @@ export default function PendingColorsPage() {
             >
               {isConfirming
                 ? "Confirming..."
-                : "Confirm Color"}
+                : choices.length > 1 ? "Confirm Colors" : "Confirm Color"}
             </button>
 
             {message[sale.id] && (
