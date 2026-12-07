@@ -111,11 +111,14 @@ export default function InventoryTable({
         );
 
   const visibleStoreIds = new Set(visibleStores.map((store) => store.id));
-  const inStockProductIds = new Set(
-    inventory
-      .filter((item) => item.quantity > 0 && visibleStoreIds.has(item.store_id))
-      .map((item) => item.product_id)
-  );
+  const visibleStock = new Map<number, Map<number, number>>();
+  for (const item of inventory) {
+    if (item.quantity <= 0 || !visibleStoreIds.has(item.store_id)) continue;
+
+    const quantities = visibleStock.get(item.product_id) ?? new Map<number, number>();
+    quantities.set(item.store_id, item.quantity);
+    visibleStock.set(item.product_id, quantities);
+  }
 
   const genders = new Map<string, string>();
   for (const product of products) {
@@ -125,7 +128,7 @@ export default function InventoryTable({
   const genderOptions = [...genders].sort(([, a], [, b]) => a.localeCompare(b));
 
   const filteredProducts = products.filter((product) => {
-    if (!inStockProductIds.has(product.id)) return false;
+    if (!visibleStock.has(product.id)) return false;
 
     const searchableText = [
       product.gender,
@@ -180,7 +183,19 @@ export default function InventoryTable({
       ? visibleStores[0]
       : null;
 
-  const groupCount = Object.keys(groupedProducts).length;
+  const visibleGroupKeys = Object.keys(groupedProducts);
+  const groupCount = visibleGroupKeys.length;
+  const expandedGroupKeys = new Set(expandedGroups);
+  const allVisibleExpanded = groupCount > 0 &&
+    visibleGroupKeys.every((key) => expandedGroupKeys.has(key));
+
+  function toggleVisibleGroups() {
+    const visibleKeys = new Set(visibleGroupKeys);
+    setExpandedGroups((previous) => {
+      if (allVisibleExpanded) return previous.filter((key) => !visibleKeys.has(key));
+      return [...new Set([...previous, ...visibleKeys])];
+    });
+  }
 
   const cellStyle: React.CSSProperties = {
     padding: "12px",
@@ -211,43 +226,35 @@ export default function InventoryTable({
 
   return (
     <div className="inventory-lookup">
-      <h2 style={{ fontSize: "22px", marginBottom: "20px" }}>
-        Current Inventory
-      </h2>
-      <p
-        style={{
-          marginBottom: "16px",
-          color: "#6b7280",
-          fontSize: "14px",
-        }}
-      >
-        {groupCount} shoe groups · {filteredProducts.length} variants
-      </p>
-
-      <div
-        style={{
-          display: "flex",
-          gap: "10px",
-          flexWrap: "wrap",
-          marginBottom: "20px",
-        }}
-      >
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: "12px",
+        marginBottom: "16px",
+      }}>
+        <div>
+          <h2 style={{ fontSize: "22px", margin: "0 0 8px" }}>
+            Current Inventory
+          </h2>
+          <p style={{ margin: 0, color: "#6b7280", fontSize: "14px" }}>
+            {groupCount} shoe groups · {filteredProducts.length} variants
+          </p>
+        </div>
         <button
           type="button"
-          style={buttonStyle}
-          onClick={() =>
-            setExpandedGroups(Object.keys(groupedProducts))
-          }
+          disabled={groupCount === 0}
+          style={{
+            ...buttonStyle,
+            background: "var(--action-blue)",
+            color: "white",
+            opacity: groupCount === 0 ? 0.5 : 1,
+            cursor: groupCount === 0 ? "default" : "pointer",
+          }}
+          onClick={toggleVisibleGroups}
         >
-          Expand All
-        </button>
-
-        <button
-          type="button"
-          style={buttonStyle}
-          onClick={() => setExpandedGroups([])}
-        >
-          Collapse All
+          {allVisibleExpanded ? "Collapse All Shoes" : "Expand All Shoes"}
         </button>
       </div>
 
@@ -414,8 +421,7 @@ export default function InventoryTable({
               if (!group?.length) return null;
 
               const firstProduct = group[0];
-              const isExpanded =
-                expandedGroups.includes(groupKey);
+              const isExpanded = expandedGroupKeys.has(groupKey);
 
               return (
                 <React.Fragment key={groupKey}>
@@ -450,13 +456,9 @@ export default function InventoryTable({
 
                   {isExpanded &&
                     group.map((product) => {
+                      const stockByStore = visibleStock.get(product.id);
                       const quantities = visibleStores.map(
-                        (store) =>
-                          inventory.find(
-                            (item) =>
-                              item.store_id === store.id &&
-                              item.product_id === product.id
-                          )?.quantity ?? 0
+                        (store) => stockByStore?.get(store.id) ?? 0
                       );
 
                       const total = quantities.reduce(
