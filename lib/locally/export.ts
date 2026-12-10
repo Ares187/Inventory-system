@@ -22,10 +22,10 @@ type Product = {
 
 type InventoryRow = { store_id: number; product_id: number; quantity: number };
 
-function validUpc(upc: string): boolean {
-  if (!/^\d{12}$/.test(upc) || /^0+$/.test(upc)) return false;
+function validLocallyBarcode(upc: string): boolean {
+  if (!/^\d{12,13}$/.test(upc) || /^0+$/.test(upc)) return false;
   const sum = [...upc].reduce(
-    (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 3 : 1),
+    (total, digit, index) => total + Number(digit) * ((upc.length - 1 - index) % 2 === 0 ? 1 : 3),
     0
   );
   return sum % 10 === 0;
@@ -40,8 +40,10 @@ export function summarizeLocallyInventory(
   const activeUpcs = new Map<string, number>();
   for (const product of products) {
     const upc = product.upc?.trim() ?? "";
-    if (product.active && validUpc(upc)) {
-      activeUpcs.set(upc, (activeUpcs.get(upc) ?? 0) + 1);
+    if (product.active && validLocallyBarcode(upc)) {
+      // A UPC-A and its zero-prefixed EAN-13 identify the same variant.
+      const key = upc.padStart(13, "0");
+      activeUpcs.set(key, (activeUpcs.get(key) ?? 0) + 1);
     }
   }
 
@@ -58,8 +60,8 @@ export function summarizeLocallyInventory(
     if (!product) reason = "Product not found";
     else if (!product.active) reason = "Inactive product";
     else if (!upc) reason = "Missing UPC";
-    else if (!validUpc(upc)) reason = "Invalid UPC";
-    else if ((activeUpcs.get(upc) ?? 0) > 1) reason = "Duplicate UPC across active variants";
+    else if (!validLocallyBarcode(upc)) reason = "Invalid UPC";
+    else if ((activeUpcs.get(upc.padStart(13, "0")) ?? 0) > 1) reason = "Duplicate UPC across active variants";
     else if (!Number.isFinite(price) || price <= 0) reason = "Invalid price";
     else if (!Number.isSafeInteger(item.quantity) || item.quantity < 0) reason = "Invalid quantity";
 
